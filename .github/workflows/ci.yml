@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  pull_request:
+  merge_group:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  actions: read
+  issues: write
+  pull-requests: write
+  statuses: write
+  id-token: write
+  attestations: write
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  ci:
+    uses: ai-ecoverse/slicc-shared-web/.github/workflows/pipeline.yml@v3.0.0
+    secrets: inherit
+    with:
+      test-glob: test/integration/*.test.mjs
+      shards: 1
+      review-prompt: |
+        SLICC-WINDOWS
+
+        This repository is slicc-windows (`@ai-ecoverse/slicc-windows`), an optional SLICC runtime that runs Windows programs from seven's shell. `src/launcher/windows.mjs` is the JS command `windows` and `windows-binfmt` (binfmt rule `pe-mz`), bundled with slicc-runtime's launcher into `dist/windows.mjs`. `src/page/` is the page module bios activates: 32-bit (PE32 i386) programs run in Boxedwine in a Web Worker (`box32.mjs`, `worker.js`), 64-bit (PE32+ x86-64) ones in Wine 10 on box64 in slicc-linux's shared Debian guest (`box64.mjs`), and `windows.mjs` picks the engine and reports missing pieces through slicc-runtime's `explain()`. The README is the contract: read the sections the change touches first. `git diff origin/main...HEAD`, or `$RUNNER_TEMP/review/context/pr.diff`, is the change.
+
+        Look for real defects, in this order:
+        1. Correctness: exit codes (126 for what can't run, with the two-line message), stdio framing and credit, signals, the staged files and what is and isn't visible to the program, the network only through `host.network.dial`.
+        2. Security: the program runs as the calling user's identity from the facade stamp; nothing reaches files beyond what the README says.
+        3. Tests: every behaviour change has an integration test in `test/integration/`.
+        4. Repo rules: no comments anywhere (YAML too), no unit tests in git, and a conventional-commit title (`fix`, `feat` and `perf` release, the rest don't).

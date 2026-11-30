@@ -1,0 +1,3 @@
+# slicc-windows
+
+`@ai-ecoverse/slicc-windows`: an optional SLICC runtime that runs Windows programs from seven's shell. `src/launcher/` is the `windows` command (bundled with slicc-runtime into `dist/`), `src/page/` the page module: Boxedwine for PE32, Wine on box64 in slicc-linux's Debian guest for PE32+. README.md is the spec; read it before changing behaviour. No comments in any file. No CLAUDE.md. Unit tests live in the gitignored `test/unit/` (100% of changed lines); committed tests in `test/integration/`. `npm run lint` and `npm test` must pass. Never use ports 9222-9229. Releases come from `main` via semantic-release; never merge or publish by hand.
