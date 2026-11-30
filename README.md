@@ -95,6 +95,7 @@ Chrome for Testing on an M-series Mac, this repo's integration tests:
 
 - No tty: stdin, stdout and stderr are always pipes, so Ctrl-C reaches the program only as a forwarded `SIGINT`.
 - PE32: the guest root lives in the worker's memory, so a reload boots Boxedwine and its prefix again (about 20 s), and each user's box costs its own boot and memory. Files are staged, not shared (above).
+- `wasm-boxedwine` 26.1.0-1 can't stage a file directly into a directory the Wine zip already has (`/tmp`, `/home/username`, homescoop#2271): such files stay invisible, and when it's the program itself the run fails with `windows: can't copy <path> … into the Windows box; run it from another directory`. 26.1.0-2 fixes it.
 - The Boxedwine engine is homescoop's build of a pinned Boxedwine commit with the host-exec and headless patch; that patch isn't upstream yet.
 
 ## Develop

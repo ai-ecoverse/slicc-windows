@@ -236,9 +236,11 @@ export function createBox32({
         files: got.map(({ path, data }) => ({ path, data: data.slice().buffer })),
       });
     });
-    for (const stamp of need)
-      if (!answer.failed?.some((line) => line.startsWith(`${stamp.path} `)))
-        staged.set(stamp.path, stampKey(stamp));
+    const failed = (path) => answer.failed?.find((line) => line.startsWith(`${path} `));
+    for (const stamp of need) if (!failed(stamp.path)) staged.set(stamp.path, stampKey(stamp));
+    const program = failed(files.stamps[0].path);
+    if (program)
+      throw new Error(`can't copy ${program} into the Windows box; run it from another directory`);
   }
 
   async function pumpInput(id, stdin) {
