@@ -107,7 +107,7 @@ npm run test:unit
 npm test
 ```
 
-slicc-runtime isn't published yet: `devDependencies` pins it to a commit of its pull request's branch on GitHub (`github:ai-ecoverse/slicc-runtime#<sha>`). Replace that with the released version once it is on npm. It is a build-time dependency only: the launcher and the page module carry their copy of it.
+slicc-runtime is a build-time dependency only (`^1.0.0`): the launcher and the page module carry their copy of it.
 
 `npm test` runs `test/integration/*.test.mjs` in Chrome for Testing through slicc-shared-web's harness, on `SLICC_CDP_PORTS=9380-9389` unless that's set. A harness page (`test/integration/host/`) boots slicc-kernel with `users: 'off'`, installs bash, coreutils and the packed tarballs into OPFS at `/opt/slicc/runtimes/node_modules`, implements bios's `RuntimeHost` (files, `network.dial` through the kernel's proxy, `serveFacade`, `runtimes()`), activates each runtime's page module and runs shell lines through the kernel. `http://fixture.test/…` reaches the harness's own server, so no test needs the internet once its assets are cached. Assets are fetched with pinned URLs, sizes and sha256 into `node_modules/.cache/slicc-windows/`: the last official win32 curl, 8.15.0_5 (from the Wayback Machine's copy of curl.se, sha256 `54980467…`), the win64 curl 8.23.0_10 (`71571043…`), and Boxedwine's v48 web zip (`be55b078…`).
 
