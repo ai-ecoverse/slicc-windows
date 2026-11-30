@@ -7,11 +7,10 @@ import { pathToFileURL } from 'node:url';
 import { boxedwineTarballs, CACHE, extract, NO_ENGINE, ownTarball, programs } from './assets.mjs';
 
 const BIOS = env.SLICC_BIOS_DIR;
-const engines = BIOS && env.SLICC_KERNEL_TARBALL ? await boxedwineTarballs() : null;
-const skip =
-  !BIOS || !env.SLICC_KERNEL_TARBALL
-    ? 'needs SLICC_BIOS_DIR, a slicc-bios checkout with runtime hosting, and SLICC_KERNEL_TARBALL'
-    : !engines && NO_ENGINE;
+const engines = BIOS ? await boxedwineTarballs() : null;
+const skip = !BIOS
+  ? 'needs SLICC_BIOS_DIR, a slicc-bios checkout with runtime hosting'
+  : !engines && NO_ENGINE;
 const RUNTIMES = '/opt/slicc/runtimes/node_modules';
 const HOME = '/home/demo';
 const NPM = 'https://registry.npmjs.org/unkernel/latest';
