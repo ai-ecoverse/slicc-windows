@@ -96,6 +96,6 @@
   },
   "dependencies": {
     "@ai-ecoverse/boxedwine-fs": "^48.0.0-1",
-    "@ai-ecoverse/wasm-boxedwine": "^26.1.0-1"
+    "@ai-ecoverse/wasm-boxedwine": "^26.1.0-2"
   }
 }
