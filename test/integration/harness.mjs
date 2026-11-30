@@ -31,7 +31,9 @@ export async function kernelDir() {
 }
 
 export async function packages({ tarballs = [], engines = true } = {}) {
-  const list = [await ownTarball(), ...(engines ? await boxedwineTarballs() : []), ...tarballs];
+  const found = engines ? await boxedwineTarballs() : [];
+  if (!found) return null;
+  const list = [await ownTarball(), ...found, ...tarballs];
   const out = [];
   for (const tarball of list) {
     const name = tarball

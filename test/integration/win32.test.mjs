@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
+import { NO_ENGINE } from './assets.mjs';
 import { HOME, harness, packages } from './harness.mjs';
 
 const URL_ONE = 'http://fixture.test/fixtures/hello.txt';
+const runtimes = await packages();
+const skip = runtimes ? false : NO_ENGINE;
 let h;
 
 before(async () => {
-  h = await harness({ runtimes: await packages() });
+  if (!skip) h = await harness({ runtimes });
 });
 after(() => h?.close());
 
@@ -17,7 +20,7 @@ async function seven(t) {
   return page;
 }
 
-test('runs the official win32 curl.exe in Boxedwine', async (t) => {
+test('runs the official win32 curl.exe in Boxedwine', { skip }, async (t) => {
   const page = await seven(t);
   const cold = await page.sh('windows ./curl.exe --version');
   t.diagnostic(`cold --version: ${cold.ms} ms`);

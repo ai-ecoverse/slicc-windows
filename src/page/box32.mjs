@@ -132,6 +132,7 @@ export function netBridge(network, post, log = () => {}) {
 
 export function createBox32({
   engine,
+  glue = async () => undefined,
   zip,
   network,
   worker,
@@ -188,7 +189,7 @@ export function createBox32({
   async function boot() {
     const began = now();
     info.state = 'booting';
-    const file = await zip();
+    const [file, script] = await Promise.all([zip(), glue()]);
     port = worker();
     bridge = netBridge(network, post, log);
     port.onmessage = dispatch;
@@ -196,7 +197,7 @@ export function createBox32({
       port.booted?.({ type: 'failed', message: event?.message ?? 'the worker failed' });
     const ready = await new Promise((resolve) => {
       port.booted = resolve;
-      post({ type: 'boot', engine, zip: file });
+      post({ type: 'boot', engine, zip: file, glue: script });
     });
     if (ready.type !== 'ready') throw new Error(ready.message ?? 'Boxedwine failed to boot');
     info.engineMs = Math.round(now() - began);

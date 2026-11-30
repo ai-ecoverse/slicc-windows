@@ -1,17 +1,19 @@
 import assert from 'node:assert/strict';
 import { env } from 'node:process';
 import { after, before, test } from 'node:test';
+import { NO_ENGINE } from './assets.mjs';
 import { HOME, harness, packages } from './harness.mjs';
 import { pe } from './pe.mjs';
 
 const URL_ONE = 'http://fixture.test/fixtures/hello.txt';
-const skip = env.SLICC_KERNEL_TARBALL
-  ? false
-  : 'needs SLICC_KERNEL_TARBALL, a slicc-kernel with binfmt rules by magic';
+const runtimes = env.SLICC_KERNEL_TARBALL ? await packages() : null;
+const skip = !env.SLICC_KERNEL_TARBALL
+  ? 'needs SLICC_KERNEL_TARBALL, a slicc-kernel with binfmt rules by magic'
+  : !runtimes && NO_ENGINE;
 let h;
 
 before(async () => {
-  if (!skip) h = await harness({ runtimes: await packages() });
+  if (!skip) h = await harness({ runtimes });
 });
 after(() => h?.close());
 

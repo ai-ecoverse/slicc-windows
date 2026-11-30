@@ -6,6 +6,7 @@ import { createBox64 } from './box64.mjs';
 export const ENGINE = '@ai-ecoverse/wasm-boxedwine';
 export const IMAGE = '@ai-ecoverse/boxedwine-fs';
 export const LINUX = '@ai-ecoverse/slicc-linux';
+export const GLUE = 'boxedwine.js';
 export const DEFAULTS = Object.freeze({
   engine: 'engine/',
   zip: 'fs/TinyCore15Wine11.0-web.zip',
@@ -78,11 +79,11 @@ export function createWindows(
     const [engine, image] = await Promise.all([manifest(ENGINE), manifest(IMAGE)]);
     const absent = [engine ? null : ENGINE, image ? null : IMAGE].filter(Boolean);
     if (absent.length) throw engineRefusal(argv0, info, absent);
+    const dir = rel(engine.slicc?.boxedwine?.engine ?? DEFAULTS.engine).replace(/\/?$/, '/');
+    const glue = `${dir}${GLUE}`;
     return {
-      engine: new URL(
-        host.files(ENGINE, rel(engine.slicc?.boxedwine?.engine ?? DEFAULTS.engine)),
-        globalThis.location?.href
-      ).href,
+      engine: new URL('.', new URL(host.files(ENGINE, glue), globalThis.location?.href)).href,
+      glue,
       zip: rel(image.slicc?.boxedwine?.zip ?? DEFAULTS.zip),
     };
   }
@@ -92,6 +93,7 @@ export function createWindows(
     const found = await engine32(argv0, info);
     box32 ??= createBox32({
       engine: found.engine,
+      glue: () => blobOf(host, ENGINE, found.glue, fetcher),
       zip: () => blobOf(host, IMAGE, found.zip, fetcher),
       network: host.network,
       worker,
@@ -124,7 +126,10 @@ export function createWindows(
       const own = await manifest(LINUX);
       const page = own?.slicc?.runtime?.page;
       if (!page) throw new Refusal(explain({ needs: WIN64, installed: [] }));
-      return load(new URL(host.files(LINUX, rel(page)), globalThis.location?.href).href);
+      if (typeof host.module === 'function') return host.module(LINUX);
+      const url = new URL(host.files(LINUX, rel(page)), globalThis.location?.href);
+      if (own.version) url.searchParams.set('v', own.version);
+      return load(url.href);
     })().catch((error) => {
       linuxModule = null;
       throw error;

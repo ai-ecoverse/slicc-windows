@@ -461,7 +461,7 @@
       if (!QUIET.test(line)) post({ type: 'log', line });
     };
 
-    function boot({ engine, zip, args = [], env = [] }) {
+    function boot({ engine, zip, glue, args = [], env = [] }) {
       const began = now();
       return new Promise((resolve, reject) => {
         const module = {
@@ -519,7 +519,7 @@
         };
         Module = module;
         globalThis.Module = module;
-        Promise.resolve(load(`${engine}boxedwine.js`)).catch(reject);
+        Promise.resolve(load(glue ?? `${engine}boxedwine.js`)).catch(reject);
       });
     }
 
@@ -616,12 +616,14 @@
     };
     const box = createBoxedwine({
       post: (message, transfer = []) => globalThis.postMessage(message, transfer),
-      load: async (url) => {
-        const response = await fetch(url);
-        if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
-        const blob = URL.createObjectURL(
-          new Blob([await response.text()], { type: 'text/javascript' })
-        );
+      load: async (source) => {
+        let body = source;
+        if (typeof source === 'string') {
+          const response = await fetch(source);
+          if (!response.ok) throw new Error(`${source}: HTTP ${response.status}`);
+          body = await response.text();
+        }
+        const blob = URL.createObjectURL(new Blob([body], { type: 'text/javascript' }));
         try {
           globalThis.importScripts(blob);
         } finally {

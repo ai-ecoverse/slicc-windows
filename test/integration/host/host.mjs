@@ -109,7 +109,7 @@ async function boot(plan) {
   for (const item of plan.runtimes) {
     const page = item.manifest.slicc?.runtime?.page;
     if (!page || plan.activate === false) continue;
-    const module = await import(host.files(item.name, page));
+    const module = await import(`${host.files(item.name, page)}?v=${item.version}`);
     active[item.name] = await module.activate(host);
   }
   const sh = async (script, { cwd = '/home/demo', stdin, user } = {}) => {

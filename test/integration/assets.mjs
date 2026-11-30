@@ -120,6 +120,24 @@ async function fakePackage(name, version, files, slicc) {
   }
 }
 
+export const NO_ENGINE =
+  'set SLICC_TARBALLS to a directory with the wasm-boxedwine and boxedwine-fs tarballs, or SLICC_BOXEDWINE_BUILD to a headless Boxedwine build, until both are on npm';
+
+async function published(names) {
+  const out = join(CACHE, 'tarballs');
+  await mkdir(out, { recursive: true });
+  const got = [];
+  for (const name of names) {
+    const packed = await run('npm', ['pack', name, '--pack-destination', out], {
+      cwd: out,
+      maxBuffer: 16 * 1024 * 1024,
+    }).catch(() => null);
+    if (!packed) return null;
+    got.push(join(out, packed.stdout.trim().split('\n').at(-1)));
+  }
+  return got;
+}
+
 export async function boxedwineTarballs() {
   const given = env.SLICC_TARBALLS;
   if (given) {
@@ -130,10 +148,7 @@ export async function boxedwineTarballs() {
     if (engine && image) return [join(given, engine), join(given, image)];
   }
   const build = env.SLICC_BOXEDWINE_BUILD;
-  if (!build)
-    throw new Error(
-      'set SLICC_TARBALLS to a directory with the wasm-boxedwine and boxedwine-fs tarballs, or SLICC_BOXEDWINE_BUILD to a headless Boxedwine build'
-    );
+  if (!build) return published(['@ai-ecoverse/wasm-boxedwine', '@ai-ecoverse/boxedwine-fs']);
   const zip = join(CACHE, WINE_FS.path);
   await download(WINE_FS, zip);
   return [
