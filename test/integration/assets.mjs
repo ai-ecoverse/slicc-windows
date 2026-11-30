@@ -45,7 +45,7 @@ export const WINE_FS = {
 };
 
 export const ENGINE_FILES = ['boxedwine.js', 'boxedwine.wasm'];
-export const ENGINE_VERSIONS = { engine: '26.1.0-1', fs: '48.0.0-1' };
+export const ENGINE_VERSIONS = { engine: '26.1.0-2', fs: '48.0.0-1' };
 
 export const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 

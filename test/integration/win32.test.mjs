@@ -44,6 +44,11 @@ test('runs the official win32 curl.exe in Boxedwine', { skip }, async (t) => {
   const stderr = await page.sh('windows ./curl.exe --no-such-option 2>&1 >/dev/null | head -1');
   assert.match(stderr.stdout, /option --no-such-option: is unknown/);
 
+  const zipped = await page.sh(
+    `mkdir -p /home/username && cp curl.exe /home/username/ && cd /home/username && printf 'in the zip dir\\n' > note.txt && windows ./curl.exe -s file:///home/username/note.txt`
+  );
+  assert.equal(zipped.stdout, 'in the zip dir\n', zipped.stderr);
+
   const written = await page.sh(`windows ./curl.exe -s -o out.json ${URL_ONE} && cat out.json`);
   assert.equal(written.stdout, 'hello from the fixture\n', written.stderr);
 });
