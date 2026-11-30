@@ -1,0 +1,96 @@
+{
+  "name": "@ai-ecoverse/slicc-windows",
+  "version": "0.0.0",
+  "description": "Windows programs from seven's shell: 32-bit ones in Boxedwine, 64-bit ones in Wine on box64 in slicc-linux's Debian guest",
+  "type": "module",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ai-ecoverse/slicc-windows.git"
+  },
+  "engines": {
+    "node": ">=24",
+    "slicc-kernel": ">=1.194.0"
+  },
+  "exports": {
+    "./page": "./dist/page.mjs",
+    "./package.json": "./package.json"
+  },
+  "fledgling": {
+    "provider": "github",
+    "workflow": "ci.yml",
+    "repo": "ai-ecoverse/slicc-windows",
+    "publish": true
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "slicc": {
+    "commands": {
+      "windows": {
+        "abi": "js",
+        "module": "dist/windows.mjs"
+      },
+      "windows-binfmt": {
+        "abi": "js",
+        "module": "dist/windows.mjs",
+        "args": [
+          "--binfmt"
+        ]
+      }
+    },
+    "binfmt": {
+      "pe-mz": {
+        "magic": "4d5a",
+        "mask": "ffff",
+        "offset": 0,
+        "command": "windows-binfmt",
+        "preserveArgv0": true
+      }
+    },
+    "runtime": {
+      "id": "windows",
+      "label": "Windows",
+      "page": "./dist/page.mjs",
+      "facade": {
+        "name": "windows",
+        "port": 7402
+      },
+      "engines": {
+        "slicc-runtime": "^0.1.0"
+      }
+    },
+    "unitSources": [
+      "src",
+      "scripts"
+    ]
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "prepare": "slicc-install-hooks",
+    "prepack": "node scripts/build.mjs",
+    "build": "node scripts/build.mjs",
+    "lint": "slicc-lint",
+    "format": "biome check --write .",
+    "test": "node --test --test-concurrency=1 --test-timeout=1800000 test/integration/*.test.mjs",
+    "test:unit": "mcr -c node_modules/@ai-ecoverse/slicc-shared-web/mcr.config.mjs node --test --test-concurrency=1 'test/unit/**/*.test.mjs'",
+    "trust": "npx fledgling sync -y --skip-publish",
+    "trust:dry": "npx fledgling sync --dry-run -y --skip-publish",
+    "release": "semantic-release"
+  },
+  "devDependencies": {
+    "@ai-ecoverse/slicc-cdp": "2.2.9",
+    "@ai-ecoverse/slicc-kernel": "1.194.5",
+    "@ai-ecoverse/slicc-runtime": "github:ai-ecoverse/slicc-runtime#89df77af1364579c07312af82d6b850a199baf5d",
+    "@ai-ecoverse/slicc-shared-web": "3.0.0",
+    "@ai-ecoverse/wasm-bash": "5.3.0-23",
+    "@ai-ecoverse/wasm-coreutils": "9.12.0-15",
+    "@biomejs/biome": "2.6.9",
+    "lefthook": "2.2.4",
+    "monocart-coverage-reports": "3.3.1",
+    "semantic-release": "25.0.9"
+  }
+}
