@@ -48,7 +48,7 @@ A missing piece fails the run with 126 and slicc-runtime's two-line message, the
   Install / Update → Optional packages → 64-bit Windows (Wine), or: pnpm add -g @ai-ecoverse/wine64-fs
 ```
 
-Only the pieces that are missing are listed. A package counts as installed when `host.files(pkg, 'package.json')` answers. The PE32 engine's packages become `dependencies` of this package once homescoop has published them (a separate pull request, since a lockfile can't name an unpublished package); a run without them says so, as above. The PE32+ pieces are separate catalog rows, since they are slicc-linux's too. When slicc-linux itself refuses (a root image built for another unkernel), its message is passed on as it is. Without this package at all, bios's `/os/runtimes` stub prints the same kind of message.
+Only the pieces that are missing are listed. A package counts as installed when `host.files(pkg, 'package.json')` answers. The PE32 engine's packages are `dependencies` at homescoop's exact versions, so pnpm installs them with this package; when one is missing anyway the run says so. The PE32+ pieces are separate catalog rows, since they are slicc-linux's too. When slicc-linux itself refuses (a root image built for another unkernel), its message is passed on as it is. Without this package at all, bios's `/os/runtimes` stub prints the same kind of message.
 
 ## PE32: Boxedwine
 
