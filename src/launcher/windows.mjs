@@ -11,8 +11,17 @@ export function check({ asked, info }) {
   return { message: explain({ argv0: asked.argv0, info }), code: 126 };
 }
 
+async function readable(ctx, path) {
+  const file = await ctx.open(path, { read: true }).catch(() => null);
+  await file?.close();
+  return Boolean(file);
+}
+
 export async function hello({ ctx, path, info }) {
-  const staged = info.machine === 'i386' ? await stamps(ctx, path, ctx.cwd) : [];
+  if (info.machine !== 'i386') return { machine: info.machine, stamps: [] };
+  const staged = [];
+  for (const stamp of await stamps(ctx, path, ctx.cwd))
+    if (await readable(ctx, stamp.path)) staged.push(stamp);
   return { machine: info.machine, stamps: staged };
 }
 

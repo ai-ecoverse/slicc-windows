@@ -91,11 +91,12 @@ async function boot(plan) {
   };
   const kernel = await createKernel({
     root,
-    users: 'off',
+    users: plan.users ? 'enforce' : 'off',
     network: { transport: guestTransport(fixtures(fetchTransport())) },
     facades: { windows: { port: 7402 }, linux: { port: 7401 }, darwin: { port: 7403 } },
     commands: { append: [RUNTIMES] },
   });
+  for (const user of plan.users ?? []) await kernel.users.add(user);
   const client = await attachKernel(await kernel.connect());
   const host = hostFor({
     kernel,

@@ -144,7 +144,8 @@ export function createBox32({
   const info = { state: 'off', bootMs: null, engineMs: null, prefixMs: null, runs: 0 };
   const staged = new Map();
   const runs = new Map();
-  let filed = null;
+  const filed = new Map();
+  let nextToken = 1;
   let bridge = null;
   let port = null;
 
@@ -156,8 +157,8 @@ export function createBox32({
     if (data.type === 'log') return log(data.line);
     if (data.type === 'net') return bridge.handle(data);
     if (data.type === 'filed') {
-      const done = filed;
-      filed = null;
+      const done = filed.get(data.token);
+      filed.delete(data.token);
       return done?.(data);
     }
     if (data.type === 'ready' || data.type === 'failed') return port.booted?.(data);
@@ -226,10 +227,12 @@ export function createBox32({
     const need = files.stamps.filter((stamp) => staged.get(stamp.path) !== stampKey(stamp));
     if (!need.length) return;
     const got = await files.read(need.map((stamp) => stamp.path));
+    const token = nextToken++;
     const answer = await new Promise((resolve) => {
-      filed = resolve;
+      filed.set(token, resolve);
       post({
         type: 'files',
+        token,
         files: got.map(({ path, data }) => ({ path, data: data.slice().buffer })),
       });
     });
@@ -289,6 +292,10 @@ export function createBox32({
     port?.terminate?.();
     port = null;
     staged.clear();
+    for (const [token, done] of filed) {
+      filed.delete(token);
+      done({ failed: [] });
+    }
     for (const [id, run] of runs) {
       runs.delete(id);
       run.ended({ type: 'error', message: 'the Windows box stopped' });

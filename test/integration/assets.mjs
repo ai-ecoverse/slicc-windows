@@ -45,6 +45,7 @@ export const WINE_FS = {
 };
 
 export const ENGINE_FILES = ['boxedwine.js', 'boxedwine.wasm'];
+export const ENGINE_VERSIONS = { engine: '26.1.0-1', fs: '48.0.0-1' };
 
 export const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
@@ -148,7 +149,11 @@ export async function boxedwineTarballs() {
     if (engine && image) return [join(given, engine), join(given, image)];
   }
   const build = env.SLICC_BOXEDWINE_BUILD;
-  if (!build) return published(['@ai-ecoverse/wasm-boxedwine', '@ai-ecoverse/boxedwine-fs']);
+  if (!build)
+    return published([
+      `@ai-ecoverse/wasm-boxedwine@${ENGINE_VERSIONS.engine}`,
+      `@ai-ecoverse/boxedwine-fs@${ENGINE_VERSIONS.fs}`,
+    ]);
   const zip = join(CACHE, WINE_FS.path);
   await download(WINE_FS, zip);
   return [
@@ -165,6 +170,7 @@ export async function boxedwineTarballs() {
 }
 
 export async function ownTarball() {
+  await run(process.execPath, [join(ROOT, 'scripts/build.mjs')]);
   return packed(ROOT, join(CACHE, 'tarballs'));
 }
 

@@ -88,18 +88,21 @@ export function createWindows(
     };
   }
 
-  let box32 = null;
-  async function first32(argv0, info) {
+  const boxes32 = new Map();
+  async function first32(argv0, info, stamp) {
     const found = await engine32(argv0, info);
-    box32 ??= createBox32({
+    const uid = Number.isInteger(stamp?.uid) ? stamp.uid : -1;
+    if (boxes32.has(uid)) return boxes32.get(uid);
+    const box32 = createBox32({
       engine: found.engine,
       glue: () => blobOf(host, ENGINE, found.glue, fetcher),
       zip: () => blobOf(host, IMAGE, found.zip, fetcher),
       network: host.network,
       worker,
-      log: (line) => log(`[win32] ${line}`),
+      log: (line) => log(`[win32 uid ${uid}] ${line}`),
       now,
     });
+    boxes32.set(uid, box32);
     return box32;
   }
 
@@ -168,7 +171,7 @@ export function createWindows(
     };
     const x64 = info.machine === 'x86_64';
     if (x64) await need64(argv0, info);
-    const box = x64 ? box64 : await first32(argv0, info);
+    const box = x64 ? box64 : await first32(argv0, info, request.stamp);
     const running = box.run(options);
     request.on?.('signal', (name) => running.kill(name));
     return x64 ? running.catch(refused(argv0, info)) : running;
@@ -176,11 +179,15 @@ export function createWindows(
 
   return {
     run,
-    stop: () => box32?.stop(),
-    info: () => ({ win32: box32?.info ?? { state: 'off' }, win64: box64.info }),
-    box64,
-    get box32() {
-      return box32;
+    stop: () => {
+      for (const box of boxes32.values()) box.stop();
+      boxes32.clear();
     },
+    info: () => ({
+      win32: Object.fromEntries([...boxes32].map(([uid, box]) => [uid, box.info])),
+      win64: box64.info,
+    }),
+    box64,
+    boxes32,
   };
 }

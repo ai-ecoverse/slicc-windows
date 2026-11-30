@@ -14,7 +14,7 @@ Two engines, picked by the program's PE header:
 
 | Program | Engine | Needs |
 | --- | --- | --- |
-| PE32, i386 | [Boxedwine](https://github.com/danoon2/Boxedwine) (GPL-2.0): a 32-bit Wine 11 on Boxedwine's emulated Linux and x86 CPU, built for wasm, in a Web Worker | `@ai-ecoverse/wasm-boxedwine` and `@ai-ecoverse/boxedwine-fs` |
+| PE32, i386 | [Boxedwine](https://github.com/danoon2/Boxedwine) (GPL-2.0): a 32-bit Wine 11 on Boxedwine's emulated Linux and x86 CPU, built for wasm, in a Web Worker per user | `@ai-ecoverse/wasm-boxedwine` and `@ai-ecoverse/boxedwine-fs` |
 | PE32+, x86-64 | Wine 10 (LGPL-2.1) on box64, in slicc-linux's Debian guest | `@ai-ecoverse/slicc-linux`, `@ai-ecoverse/slicc-debian`, `@ai-ecoverse/slicc-box64` and `@ai-ecoverse/wine64-fs` |
 | anything else (arm64, DOS, a file that only starts with `MZ`) | none | refused with 126 |
 
@@ -52,18 +52,19 @@ Only the pieces that are missing are listed. A package counts as installed when 
 
 ## PE32: Boxedwine
 
-- **One box per kernel-owner tab.** The page module starts one Web Worker (`dist/worker.js`) on the first PE32 run and keeps it. The worker runs `boxedwine.js` from `@ai-ecoverse/wasm-boxedwine` (`slicc.boxedwine.engine`, default `engine/`), which the page hands it as the OPFS file (or fetched, when OPFS doesn't have it) and the worker imports from a `blob:` URL, and loads `boxedwine.wasm` next to it through `host.files`.
+- **One box per user, in the kernel-owner tab.** The page module starts a Web Worker (`dist/worker.js`) on a user's first PE32 run and keeps it. The user is the facade stamp's uid, which no program can forge, so the cone and each scoop have a guest of their own and never see what another user's runs staged or wrote; each user's first run boots its own box. The worker runs `boxedwine.js` from `@ai-ecoverse/wasm-boxedwine` (`slicc.boxedwine.engine`, default `engine/`), which the page hands it as the OPFS file (or fetched, when OPFS doesn't have it) and the worker imports from a `blob:` URL, and loads `boxedwine.wasm` next to it through `host.files`.
 - **The Wine file system** is `@ai-ecoverse/boxedwine-fs`'s `TinyCore15Wine11.0-web.zip` (`slicc.boxedwine.zip`), handed to the worker as the OPFS file the package installed (Emscripten's WORKERFS reads it in place, without a copy), or fetched into a Blob when OPFS doesn't have it. The zip carries a ready prefix in `/home/username/.wine`.
 - **Boot, once:** `wineserver -p -f` is the first process and stays, then `wine cmd /c exit 0` brings the prefix up (services, explorer, winedevice) before the first program, which therefore doesn't inherit those processes' pipes. About 20 s; later runs reuse it.
+- **Runs at once** each stage and start on their own; staging answers are matched to their run.
 - **Each run** is `/opt/wine/bin/wine <path> args…` in the caller's cwd: seven's `/home/demo/curl.exe` is `/home/demo/curl.exe` in the guest and `Z:\home\demo\curl.exe` in Wine. The guest gets a fixed environment (`HOME=/home/username`, `WINEDEBUG=-all`, `WINELOADERNOEXEC=1`, `WINEDLLOVERRIDES=winemenubuilder.exe=d`, `SLICC_WINDOWS=1`) plus the caller's variables, without `PATH`, `HOME`, `PWD`, `SHELL`, `TMPDIR`, `USER`, `WINE*`, `SLICC_*` and `*_proxy`. Everyone runs as Boxedwine's `username`.
 - **Stdio:** the program's fds 0, 1 and 2 are host socketpairs, so Wine sees pipes, never a console. EOF on stdin closes the pair. The run ends when the program's process ends, even if a Wine child still holds its pipes.
 - **Network:** Boxedwine's socket transport lives in the worker. It answers DNS itself (an A record with a synthetic `198.18.x.y` that remembers the name, no AAAA), keeps TCP to `127.0.0.1` inside the worker (curl's resolver thread needs a loopback socketpair), and sends every other `connect()` to the page, which opens `host.network.dial(name, port)`: a CONNECT tunnel through the kernel's proxy, so the program reaches exactly what seven's programs reach, with 1 MiB of credit each way. bios upgrades a guest's plain `http://` on a default port to `https://`.
 
 ### What a PE32 program sees
 
-Boxedwine's guest file system is the zip plus the worker's memory, not seven's file system. The launcher stages files into it, as the calling user:
+Boxedwine's guest file system is the zip plus the worker's memory, not seven's file system. The launcher stages files into the calling user's box, as that user:
 
-- **Visible:** the program itself, and the regular files of its working directory up to 1 MiB each, at most 64 of them (the first 64 the directory lists), at their own paths. They are copied once and kept by size and mtime, so a warm run copies nothing.
+- **Visible:** the program itself, and the regular files of its working directory up to 1 MiB each that the user may read, at most 64 of them (the first 64 the directory lists), at their own paths. They are copied once and kept by size and mtime, so a warm run copies nothing. A file staged once stays in that user's box until the tab reloads, even if its mode changes later.
 - **Written back:** every file in the working directory that the program created or changed is written to seven's file system after the run, through the launcher's `ctx.fs.writeFile`, so it belongs to the caller and slicc-kernel sees an ordinary write.
 - **Not visible:** subdirectories, files over 1 MiB, files elsewhere in seven's file system, and seven's `/tmp`. Writes outside the working directory stay in the worker's memory and are gone at the next reload. A file that only the run's later part needs (one the program downloads and reads back) works, since it lives in the guest until the run ends.
 
@@ -93,7 +94,7 @@ Chrome for Testing on an M-series Mac, this repo's integration tests:
 ## Not yet
 
 - No tty: stdin, stdout and stderr are always pipes, so Ctrl-C reaches the program only as a forwarded `SIGINT`.
-- PE32: the guest root lives in the worker's memory, so a reload boots Boxedwine and its prefix again (about 20 s). Files are staged, not shared (above).
+- PE32: the guest root lives in the worker's memory, so a reload boots Boxedwine and its prefix again (about 20 s), and each user's box costs its own boot and memory. Files are staged, not shared (above).
 - The Boxedwine engine is homescoop's build of a pinned Boxedwine commit with the host-exec and headless patch; that patch isn't upstream yet.
 
 ## Develop
@@ -117,6 +118,6 @@ slicc-runtime isn't published yet: `devDependencies` pins it to a commit of its 
 | `SLICC_KERNEL_TARBALL` | a slicc-kernel tarball to boot instead of the locked one; `binfmt.test.mjs` needs one with binfmt rules by magic |
 | `SLICC_LINUX_TARBALLS` | `:`-separated directories with the `slicc-linux`, `wasm-unkernel`, `slicc-debian`, `slicc-box64` and `wine64-fs` tarballs, for `win64.test.mjs` |
 
-The tests: `bios.test.mjs` boots seven itself from `SLICC_BIOS_DIR` with that checkout's test helpers, places the packed tarballs in `/opt/slicc/runtimes` as bios's installer does, and checks the stub's message before this package is installed, the missing-engine and missing-runtime messages after, then the win32 curl (`--version`, `-K -` from stdin over `https://registry.npmjs.org` through seven's network with `insecure`, exit status 2, a `file://` URL) and, with `SLICC_LINUX_TARBALLS`, the win64 curl. `win32.test.mjs` (the win32 curl: `--version`, a GET, `-K -` from stdin, exit status 2 for an unknown option, stderr apart, `-o` read back), `win64.test.mjs` (the win64 curl: the same, then a reload that keeps the prefix), `binfmt.test.mjs` (`./curl.exe` through the `pe-mz` rule, `/proc/sys/fs/binfmt_misc/pe-mz`), `missing.test.mjs` (the missing-engine, missing-runtime, can't-run and not-running messages).
+The tests: `users.test.mjs` runs the kernel with `users: 'enforce'`, a cone and a scoop: the scoop's program can't read a file the cone's run staged, and two runs started at once both finish. `bios.test.mjs` boots seven itself from `SLICC_BIOS_DIR` with that checkout's test helpers, places the packed tarballs in `/opt/slicc/runtimes` as bios's installer does, and checks the stub's message before this package is installed, the missing-engine and missing-runtime messages after, then the win32 curl (`--version`, `-K -` from stdin over `https://registry.npmjs.org` through seven's network with `insecure`, exit status 2, a `file://` URL) and, with `SLICC_LINUX_TARBALLS`, the win64 curl. `win32.test.mjs` (the win32 curl: `--version`, a GET, `-K -` from stdin, exit status 2 for an unknown option, stderr apart, `-o` read back), `win64.test.mjs` (the win64 curl: the same, then a reload that keeps the prefix), `binfmt.test.mjs` (`./curl.exe` through the `pe-mz` rule, `/proc/sys/fs/binfmt_misc/pe-mz`), `missing.test.mjs` (the missing-engine, missing-runtime, can't-run and not-running messages).
 
 Unit tests live in the gitignored `test/unit/`; the pre-commit hook wants every changed line in `src/` and `scripts/` covered. CI is `ci.yml` on slicc-shared-web's pipeline; releases come from `main` through semantic-release.

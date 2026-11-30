@@ -82,6 +82,7 @@ export async function harness({ runtimes, timeout = 900000 } = {}) {
         manifest,
       })),
     activate: options.activate,
+    users: options.users,
     ranges: ranges.origin,
   });
   async function page(t, options = {}) {
