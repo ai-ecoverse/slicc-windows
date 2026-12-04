@@ -83,7 +83,7 @@
     "pretest": "slicc-cdp install-browser"
   },
   "devDependencies": {
-    "@ai-ecoverse/slicc-cdp": "2.15.0",
+    "@ai-ecoverse/slicc-cdp": "2.15.5",
     "@ai-ecoverse/slicc-kernel": "1.200.27",
     "@ai-ecoverse/slicc-runtime": "1.0.11",
     "@ai-ecoverse/slicc-shared-web": "3.5.6",
