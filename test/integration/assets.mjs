@@ -11,6 +11,8 @@ import {
   stat,
   writeFile,
 } from 'node:fs/promises';
+import { get as plain } from 'node:http';
+import { get as secure } from 'node:https';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { env } from 'node:process';
@@ -88,7 +90,7 @@ async function seeded(asset) {
 }
 
 function told(response) {
-  const after = [429, 503].includes(response?.status) && response.headers.get('retry-after');
+  const after = [429, 503].includes(response?.status) && response.headers['retry-after'];
   if (!after) return NaN;
   return /^\d+$/.test(after) ? Number(after) * 1000 : Date.parse(after) - Date.now();
 }
@@ -99,6 +101,25 @@ function pause(response, attempt) {
   return Math.min(Math.max(ms, 0), RETRY.most);
 }
 
+function request(url, hops = 5) {
+  return new Promise((done, failed) => {
+    const get = url.startsWith('https:') ? secure : plain;
+    const options = { signal: AbortSignal.timeout(300000) };
+    get(url, options, (response) => {
+      const { statusCode: status, headers } = response;
+      if (status >= 300 && status < 400 && headers.location && hops > 0) {
+        response.resume();
+        done(request(new URL(headers.location, url).href, hops - 1));
+        return;
+      }
+      const chunks = [];
+      response.on('data', (chunk) => chunks.push(chunk));
+      response.on('end', () => done({ status, headers, body: Buffer.concat(chunks) }));
+      response.on('error', failed);
+    }).on('error', failed);
+  });
+}
+
 export async function download(asset, path, { sleep = delay } = {}) {
   if (await have(path, asset.bytes)) return readFile(path);
   const seed = await seeded(asset);
@@ -106,9 +127,10 @@ export async function download(asset, path, { sleep = delay } = {}) {
   for (let attempt = 1; ; attempt++) {
     let response;
     try {
-      response = await fetch(asset.url, { signal: AbortSignal.timeout(300000) });
-      if (!response.ok) throw new Error(`${response.status} ${asset.url}`);
-      return await keep(path, checked(asset, Buffer.from(await response.arrayBuffer()), asset.url));
+      response = await request(asset.url);
+      if (response.status < 200 || response.status >= 300)
+        throw new Error(`${response.status} ${asset.url}`);
+      return await keep(path, checked(asset, response.body, asset.url));
     } catch (error) {
       if (attempt >= (response?.status === 429 ? RETRY.limited : RETRY.attempts)) throw error;
       await sleep(pause(response, attempt));

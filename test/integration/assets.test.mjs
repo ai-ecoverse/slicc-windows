@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { env } from 'node:process';
@@ -7,12 +8,8 @@ import { test } from 'node:test';
 import { ARTIFACT, cacheKey, download, RETRY, sha256, ZIPS } from './assets.mjs';
 
 const BODY = Buffer.from('a stand-in for a pinned zip');
-const ASSET = {
-  url: 'https://assets.test/stand-in.zip',
-  bytes: BODY.byteLength,
-  sha256: sha256(BODY),
-  path: 'stand-in.zip',
-};
+const WRONG = Buffer.from('a stand-in for a pinned zap');
+const ASSET = { bytes: BODY.byteLength, sha256: sha256(BODY), path: 'stand-in.zip' };
 
 async function scratch(t, { seed } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'slicc-windows-assets-'));
@@ -31,14 +28,20 @@ async function scratch(t, { seed } = {}) {
   return join(dir, 'cache', ASSET.path);
 }
 
-function answers(t, ...replies) {
-  const urls = [];
-  t.mock.method(globalThis, 'fetch', async (url) => {
-    urls.push(url);
-    const [status, headers, body = BODY] = replies[Math.min(urls.length, replies.length) - 1];
-    return status === 200 ? new Response(body) : new Response('slow down', { status, headers });
+async function answers(t, ...replies) {
+  const seen = [];
+  const server = createServer((req, res) => {
+    seen.push({ path: req.url, headers: req.headers });
+    const [status, headers = {}, body = BODY] = replies[Math.min(seen.length, replies.length) - 1];
+    res.writeHead(status, headers).end(status === 200 ? body : 'slow down');
   });
-  return urls;
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+  const url = `http://127.0.0.1:${server.address().port}/stand-in.zip`;
+  return { asset: { ...ASSET, url }, seen };
 }
 
 function sleeper() {
@@ -48,29 +51,41 @@ function sleeper() {
 
 test('download waits out a 429 for its Retry-After and takes the next answer', async (t) => {
   const file = await scratch(t);
-  const urls = answers(t, [429, { 'retry-after': '7' }], [200]);
+  const { asset, seen } = await answers(t, [429, { 'retry-after': '7' }], [200]);
   const { waits, sleep } = sleeper();
-  assert.deepEqual(await download(ASSET, file, { sleep }), BODY);
-  assert.deepEqual(urls, [ASSET.url, ASSET.url]);
+  assert.deepEqual(await download(asset, file, { sleep }), BODY);
+  assert.equal(seen.length, 2);
   assert.deepEqual(waits, [7000]);
   assert.deepEqual(await readFile(file), BODY);
 });
 
+test('download sends no Sec-Fetch header, which web.archive.org answers with 429', async (t) => {
+  const file = await scratch(t);
+  const { asset, seen } = await answers(t, [200]);
+  await download(asset, file);
+  const sent = Object.keys(seen[0].headers);
+  assert.deepEqual(
+    sent.filter((name) => name.startsWith('sec-fetch-')),
+    [],
+    sent.join(' ')
+  );
+});
+
 test('download outlasts three 429s in a row, backing off when no Retry-After says how long', async (t) => {
   const file = await scratch(t);
-  const urls = answers(t, [429], [429], [429], [200]);
+  const { asset, seen } = await answers(t, [429], [429], [429], [200]);
   const { waits, sleep } = sleeper();
-  assert.deepEqual(await download(ASSET, file, { sleep }), BODY);
-  assert.equal(urls.length, 4);
+  assert.deepEqual(await download(asset, file, { sleep }), BODY);
+  assert.equal(seen.length, 4);
   assert.deepEqual(waits, [2000, 4000, 8000]);
 });
 
 test('download gives up on a 429 that never ends after its limit of attempts', async (t) => {
   const file = await scratch(t);
-  const urls = answers(t, [429, { 'retry-after': '1' }]);
+  const { asset, seen } = await answers(t, [429, { 'retry-after': '1' }]);
   const { waits, sleep } = sleeper();
-  await assert.rejects(download(ASSET, file, { sleep }), { message: `429 ${ASSET.url}` });
-  assert.equal(urls.length, RETRY.limited);
+  await assert.rejects(download(asset, file, { sleep }), { message: `429 ${asset.url}` });
+  assert.equal(seen.length, RETRY.limited);
   assert.deepEqual(waits, Array(RETRY.limited - 1).fill(1000));
   await assert.rejects(stat(file), { code: 'ENOENT' });
 });
@@ -78,9 +93,14 @@ test('download gives up on a 429 that never ends after its limit of attempts', a
 test("a 503's Retry-After date is honoured, and no wait is longer than the cap", async (t) => {
   const file = await scratch(t);
   const when = new Date(Date.now() + 30000).toUTCString();
-  answers(t, [503, { 'retry-after': when }], [503, { 'retry-after': '3600' }], [200]);
+  const { asset } = await answers(
+    t,
+    [503, { 'retry-after': when }],
+    [503, { 'retry-after': '3600' }],
+    [200]
+  );
   const { waits, sleep } = sleeper();
-  assert.deepEqual(await download(ASSET, file, { sleep }), BODY);
+  assert.deepEqual(await download(asset, file, { sleep }), BODY);
   assert.equal(waits.length, 2);
   assert.ok(waits[0] > 25000 && waits[0] <= 30000, `waited ${waits[0]} ms`);
   assert.equal(waits[1], RETRY.most);
@@ -88,37 +108,46 @@ test("a 503's Retry-After date is honoured, and no wait is longer than the cap",
 
 test('any other failure backs off exponentially and stops after three attempts', async (t) => {
   const file = await scratch(t);
-  const urls = answers(t, [500, { 'retry-after': '7' }]);
+  const { asset, seen } = await answers(t, [500, { 'retry-after': '7' }]);
   const { waits, sleep } = sleeper();
-  await assert.rejects(download(ASSET, file, { sleep }), { message: `500 ${ASSET.url}` });
-  assert.equal(urls.length, RETRY.attempts);
+  await assert.rejects(download(asset, file, { sleep }), { message: `500 ${asset.url}` });
+  assert.equal(seen.length, RETRY.attempts);
   assert.deepEqual(waits, [2000, 4000]);
+});
+
+test('download follows a redirect to the file', async (t) => {
+  const file = await scratch(t);
+  const { asset, seen } = await answers(t, [302, { location: '/moved/stand-in.zip' }], [200]);
+  assert.deepEqual(await download(asset, file), BODY);
+  assert.deepEqual(
+    seen.map(({ path }) => path),
+    ['/stand-in.zip', '/moved/stand-in.zip']
+  );
 });
 
 test('a body with the wrong sha256 is never kept', async (t) => {
   const file = await scratch(t);
-  const wrong = Buffer.from('a stand-in for a pinned zap');
-  answers(t, [200, {}, wrong]);
+  const { asset } = await answers(t, [200, {}, WRONG]);
   const { sleep } = sleeper();
-  await assert.rejects(download(ASSET, file, { sleep }), {
-    message: `${ASSET.url}: sha256 ${sha256(wrong)}, expected ${ASSET.sha256}`,
+  await assert.rejects(download(asset, file, { sleep }), {
+    message: `${asset.url}: sha256 ${sha256(WRONG)}, expected ${asset.sha256}`,
   });
   await assert.rejects(stat(file), { code: 'ENOENT' });
 });
 
 test("the CI job's artifact fills the cache without the network", async (t) => {
   const file = await scratch(t, { seed: BODY });
-  const urls = answers(t, [429]);
-  assert.deepEqual(await download(ASSET, file), BODY);
-  assert.deepEqual(urls, []);
+  const { asset, seen } = await answers(t, [429]);
+  assert.deepEqual(await download(asset, file), BODY);
+  assert.deepEqual(seen, []);
   assert.deepEqual(await readFile(file), BODY);
 });
 
 test('an artifact that fails the sha256 check is passed over for the network', async (t) => {
-  const file = await scratch(t, { seed: Buffer.from('a stand-in for a pinned zap') });
-  const urls = answers(t, [200]);
-  assert.deepEqual(await download(ASSET, file), BODY);
-  assert.deepEqual(urls, [ASSET.url]);
+  const file = await scratch(t, { seed: WRONG });
+  const { asset, seen } = await answers(t, [200]);
+  assert.deepEqual(await download(asset, file), BODY);
+  assert.equal(seen.length, 1);
 });
 
 test("the CI cache key names every cached zip's sha256", () => {
