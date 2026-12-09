@@ -21,12 +21,51 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  assets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '24'
+
+      - id: key
+        run: |
+          node --input-type=module -e 'import { cacheKey } from "./test/integration/assets.mjs"; console.log("key=" + cacheKey())' >> "$GITHUB_OUTPUT"
+
+      - id: cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: node_modules/.cache/slicc-windows
+          key: ${{ steps.key.outputs.key }}
+
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          node --input-type=module -e 'import { zips } from "./test/integration/assets.mjs"; await zips()'
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: windows-assets
+          path: node_modules/.cache/slicc-windows/
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
   ci:
+    needs: assets
+    if: ${{ !cancelled() }}
     uses: ai-ecoverse/slicc-shared-web/.github/workflows/pipeline.yml@v3.9.3
     secrets: inherit
     with:
       test-glob: test/integration/*.test.mjs
       shards: 1
+      artifacts: windows-assets
       review-prompt: |
         SLICC-WINDOWS
 
