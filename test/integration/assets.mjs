@@ -14,6 +14,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { env } from 'node:process';
+import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 
 const run = promisify(execFile);
@@ -47,32 +48,76 @@ export const WINE_FS = {
 export const ENGINE_FILES = ['boxedwine.js', 'boxedwine.wasm'];
 export const ENGINE_VERSIONS = { engine: '26.1.0-2', fs: '48.0.0-1' };
 
+export const ARTIFACT = 'windows-assets';
+export const ZIPS = [CURL_WIN32, CURL_WIN64];
+export const RETRY = { attempts: 3, limited: 6, base: 2000, most: 120000 };
+
 export const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
+
+export const cacheKey = () =>
+  `slicc-windows-assets-${ZIPS.map((asset) => asset.sha256.slice(0, 16)).join('-')}`;
 
 async function have(path, bytes) {
   const info = await stat(path).catch(() => null);
   return Boolean(info?.isFile() && (bytes === undefined || info.size === bytes));
 }
 
-export async function download({ url, bytes, sha256: want }, path) {
-  if (await have(path, bytes)) return readFile(path);
+function checked({ bytes, sha256: want }, body, from) {
+  if (bytes !== undefined && body.byteLength !== bytes)
+    throw new Error(`${from}: ${body.byteLength} bytes, expected ${bytes}`);
+  const got = sha256(body);
+  if (want && got !== want) throw new Error(`${from}: sha256 ${got}, expected ${want}`);
+  return body;
+}
+
+async function keep(path, body) {
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(`${path}.part`, body);
+  await rename(`${path}.part`, path);
+  return body;
+}
+
+async function seeded(asset) {
+  if (!env.SLICC_ARTIFACTS) return null;
+  const file = join(env.SLICC_ARTIFACTS, ARTIFACT, asset.path);
+  try {
+    return checked(asset, await readFile(file), file);
+  } catch {
+    return null;
+  }
+}
+
+function told(response) {
+  const after = [429, 503].includes(response?.status) && response.headers.get('retry-after');
+  if (!after) return NaN;
+  return /^\d+$/.test(after) ? Number(after) * 1000 : Date.parse(after) - Date.now();
+}
+
+function pause(response, attempt) {
+  const asked = told(response);
+  const ms = Number.isNaN(asked) ? RETRY.base * 2 ** (attempt - 1) : asked;
+  return Math.min(Math.max(ms, 0), RETRY.most);
+}
+
+export async function download(asset, path, { sleep = delay } = {}) {
+  if (await have(path, asset.bytes)) return readFile(path);
+  const seed = await seeded(asset);
+  if (seed) return keep(path, seed);
   for (let attempt = 1; ; attempt++) {
+    let response;
     try {
-      const response = await fetch(url, { signal: AbortSignal.timeout(300000) });
-      if (!response.ok) throw new Error(`${response.status} ${url}`);
-      const body = Buffer.from(await response.arrayBuffer());
-      if (bytes !== undefined && body.byteLength !== bytes)
-        throw new Error(`${url}: ${body.byteLength} bytes, expected ${bytes}`);
-      const got = sha256(body);
-      if (want && got !== want) throw new Error(`${url}: sha256 ${got}, expected ${want}`);
-      await mkdir(dirname(path), { recursive: true });
-      await writeFile(`${path}.part`, body);
-      await rename(`${path}.part`, path);
-      return body;
+      response = await fetch(asset.url, { signal: AbortSignal.timeout(300000) });
+      if (!response.ok) throw new Error(`${response.status} ${asset.url}`);
+      return await keep(path, checked(asset, Buffer.from(await response.arrayBuffer()), asset.url));
     } catch (error) {
-      if (attempt >= 3) throw error;
+      if (attempt >= (response?.status === 429 ? RETRY.limited : RETRY.attempts)) throw error;
+      await sleep(pause(response, attempt));
     }
   }
+}
+
+export async function zips() {
+  for (const asset of ZIPS) await download(asset, join(CACHE, asset.path));
 }
 
 async function member(asset, out) {
