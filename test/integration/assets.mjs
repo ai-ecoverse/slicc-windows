@@ -199,7 +199,10 @@ async function published(names) {
     const packed = await run('npm', ['pack', name, '--pack-destination', out], {
       cwd: out,
       maxBuffer: 16 * 1024 * 1024,
-    }).catch(() => null);
+    }).catch((error) => {
+      if (env.CI) throw error;
+      return null;
+    });
     if (!packed) return null;
     got.push(join(out, packed.stdout.trim().split('\n').at(-1)));
   }
