@@ -123,23 +123,17 @@ export function createWindows(
     if (text) throw new Refusal(text);
   }
 
-  let linuxModule = null;
-  async function guest(options) {
-    linuxModule ??= (async () => {
-      const own = await manifest(LINUX);
-      const page = own?.slicc?.runtime?.page;
-      if (!page) throw new Refusal(explain({ needs: WIN64, installed: [] }));
-      if (typeof host.module === 'function') return host.module(LINUX);
-      const url = new URL(host.files(LINUX, rel(page)), globalThis.location?.href);
-      if (own.version) url.searchParams.set('v', own.version);
-      return load(url.href);
-    })().catch((error) => {
-      linuxModule = null;
-      throw error;
-    });
-    const module = await linuxModule;
-    return module.guest(options);
+  async function linuxModule() {
+    const own = await manifest(LINUX);
+    const page = own?.slicc?.runtime?.page;
+    if (!page) throw new Refusal(explain({ needs: WIN64, installed: [] }));
+    if (typeof host.module === 'function') return host.module(LINUX);
+    const url = new URL(host.files(LINUX, rel(page)), globalThis.location?.href);
+    if (own.version) url.searchParams.set('v', own.version);
+    return load(url.href);
   }
+
+  const guest = async (options) => (await linuxModule()).guest(options);
 
   const box64 = createBox64({ guest, log: (line) => log(`[win64] ${line}`), now });
 

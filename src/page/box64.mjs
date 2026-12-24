@@ -117,9 +117,9 @@ export function createBox64({ guest, log = () => {}, now = () => performance.now
     return path;
   }
 
-  async function prepare(user) {
+  async function prepare(user, stamp) {
     const asked = now();
-    const linux = await guest(GUEST);
+    const linux = await guest({ ...GUEST, stamp });
     info.guestMs ??= Math.round(now() - asked);
     const key = linux.vm ?? linux;
     if (!ready.has(key)) {
@@ -154,9 +154,9 @@ export function createBox64({ guest, log = () => {}, now = () => performance.now
     };
     const promise = (async () => {
       const asked = now();
-      const linux = await guest(GUEST);
+      const linux = await guest({ ...GUEST, stamp });
       const user = linux.user(stamp);
-      const { target, prefix: path } = await prepare(user);
+      const { target, prefix: path } = await prepare(user, stamp);
       const [file, ...args] = argv;
       const began = now();
       child = await target.linux.spawn(
