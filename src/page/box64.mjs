@@ -80,6 +80,7 @@ export function createBox64({ guest, log = () => {}, now = () => performance.now
       user,
       env,
       pty: false,
+      background: true,
     });
     void drain(child.stdout).catch(() => {});
     void drain(child.stderr, (bytes) =>

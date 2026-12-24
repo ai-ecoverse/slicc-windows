@@ -26,8 +26,9 @@ function guestOf(asked, version) {
       path: (path) => path,
       env: (env) => env,
       exec: async () => done,
-      async spawn(_file, args) {
+      async spawn(_file, args, { background }) {
         const server = args[0].endsWith('wineserver');
+        assert.equal(background, server ? true : undefined);
         if (!server) vm.ran.push(args);
         return {
           pid: 1,
