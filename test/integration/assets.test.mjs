@@ -135,6 +135,25 @@ test('a body with the wrong sha256 is never kept', async (t) => {
   await assert.rejects(stat(file), { code: 'ENOENT' });
 });
 
+test('a second source is asked only after the first one has failed, and is checked the same way', async (t) => {
+  const file = await scratch(t);
+  const { sleep } = sleeper();
+  const first = await answers(t, [404]);
+  const second = await answers(t, [200]);
+  const wrong = await answers(t, [200, {}, WRONG]);
+  const from = (one, two) => ({ ...one.asset, fallback: two.asset.url });
+  await assert.rejects(download(from(first, wrong), file, { sleep }), {
+    message: `404 ${first.asset.url}; ${wrong.asset.url}: sha256 ${sha256(WRONG)}, expected ${ASSET.sha256}`,
+  });
+  await assert.rejects(stat(file), { code: 'ENOENT' });
+  assert.deepEqual(await download(from(first, second), file, { sleep }), BODY);
+  assert.equal(second.seen.length, 1);
+  await rm(file);
+  assert.deepEqual(await download(from(second, wrong), file, { sleep }), BODY);
+  assert.equal(second.seen.length, 2);
+  assert.equal(wrong.seen.length, RETRY.attempts);
+});
+
 test("the CI job's artifact fills the cache without the network", async (t) => {
   const file = await scratch(t, { seed: BODY });
   const { asset, seen } = await answers(t, [429]);
