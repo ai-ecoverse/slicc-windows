@@ -21,6 +21,7 @@ async function seven(t) {
 }
 
 test('runs the official win32 curl.exe in Boxedwine', { skip }, async (t) => {
+  for (const { name, version } of runtimes) t.diagnostic(`${name} ${version}`);
   const page = await seven(t);
   const cold = await page.sh('windows ./curl.exe --version');
   t.diagnostic(`cold --version: ${cold.ms} ms`);
