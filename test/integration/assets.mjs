@@ -25,7 +25,9 @@ export const ROOT = resolve(import.meta.dirname, '../..');
 export const CACHE = join(ROOT, 'node_modules/.cache/slicc-windows');
 
 export const CURL_WIN32 = {
-  url: 'https://web.archive.org/web/20260104161912id_/https://curl.se/windows/dl-8.15.0_5/curl-8.15.0_5-win32-mingw.zip',
+  url: 'https://github.com/ai-ecoverse/slicc-windows/releases/download/test-files/curl-8.15.0_5-win32-mingw.zip',
+  fallback:
+    'https://web.archive.org/web/20260104161912id_/https://curl.se/windows/dl-8.15.0_5/curl-8.15.0_5-win32-mingw.zip',
   official: 'https://curl.se/windows/dl-8.15.0_5/curl-8.15.0_5-win32-mingw.zip',
   bytes: 8131851,
   sha256: '54980467bfc32b8bca5c01a34fd1b383caa90918968c7d292c5f5c905ed02aa5',
@@ -120,22 +122,34 @@ function request(url, hops = 5) {
   });
 }
 
-export async function download(asset, path, { sleep = delay } = {}) {
-  if (await have(path, asset.bytes)) return readFile(path);
-  const seed = await seeded(asset);
-  if (seed) return keep(path, seed);
+async function fetched(asset, url, sleep) {
   for (let attempt = 1; ; attempt++) {
     let response;
     try {
-      response = await request(asset.url);
+      response = await request(url);
       if (response.status < 200 || response.status >= 300)
-        throw new Error(`${response.status} ${asset.url}`);
-      return await keep(path, checked(asset, response.body, asset.url));
+        throw new Error(`${response.status} ${url}`);
+      return checked(asset, response.body, url);
     } catch (error) {
       if (attempt >= (response?.status === 429 ? RETRY.limited : RETRY.attempts)) throw error;
       await sleep(pause(response, attempt));
     }
   }
+}
+
+export async function download(asset, path, { sleep = delay } = {}) {
+  if (await have(path, asset.bytes)) return readFile(path);
+  const seed = await seeded(asset);
+  if (seed) return keep(path, seed);
+  const failures = [];
+  for (const url of [asset.url, asset.fallback].filter(Boolean)) {
+    const body = await fetched(asset, url, sleep).catch((error) => {
+      failures.push(error);
+      return null;
+    });
+    if (body) return keep(path, body);
+  }
+  throw new Error(failures.map(({ message }) => message).join('; '), { cause: failures.at(-1) });
 }
 
 export async function zips() {
