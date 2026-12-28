@@ -42,6 +42,11 @@ test('runs the official win32 curl.exe in Boxedwine', { skip }, async (t) => {
   const status = await page.sh('windows ./curl.exe --no-such-option 2>/dev/null; echo "status=$?"');
   assert.equal(status.stdout, 'status=2\n');
 
+  const refused = await page.sh(
+    'windows ./curl.exe -s http://127.0.0.1:1/; echo "status=$?"; ./curl.exe -s http://127.0.0.1:1/ && echo downloaded'
+  );
+  assert.equal(refused.stdout, 'status=7\n', refused.stderr);
+
   const stderr = await page.sh('windows ./curl.exe --no-such-option 2>&1 >/dev/null | head -1');
   assert.match(stderr.stdout, /option --no-such-option: is unknown/);
 

@@ -48,7 +48,7 @@ A missing piece fails the run with 126 and slicc-runtime's two-line message, the
   Install / Update → Optional packages → 64-bit Windows (Wine), or: pnpm add -g @ai-ecoverse/wine64-fs
 ```
 
-Only the pieces that are missing are listed. A package counts as installed when `host.files(pkg, 'package.json')` answers. The PE32 engine's packages are `dependencies` (`^26.1.0-2` and `^48.0.0-1`, so an install takes homescoop's newest fix of the same release), and pnpm installs them with this package; when one is missing anyway the run says so. The PE32+ pieces are separate catalog rows, since they are slicc-linux's too. When slicc-linux itself refuses (a root image built for another unkernel), its message is passed on as it is. Without this package at all, bios's `/os/runtimes` stub prints the same kind of message.
+Only the pieces that are missing are listed. A package counts as installed when `host.files(pkg, 'package.json')` answers. The PE32 engine's packages are `dependencies` (exact versions, which move with this package's releases), and pnpm installs them with this package; when one is missing anyway the run says so. The PE32+ pieces are separate catalog rows, since they are slicc-linux's too. When slicc-linux itself refuses (a root image built for another unkernel), its message is passed on as it is. Without this package at all, bios's `/os/runtimes` stub prints the same kind of message.
 
 ## PE32: Boxedwine
 
@@ -90,6 +90,8 @@ Chrome for Testing on an M-series Mac, this repo's integration tests:
 | PE32+: warm `curl64.exe --version` | 2,400–3,100 |
 | PE32+: warm `printf … \| curl64.exe -s -K -` | 3,500–4,400 |
 | PE32+: first run after a reload, prefix kept on the data disk | 17,000 |
+
+The PE32 rows are from before `wasm-boxedwine` 26.1.1-1. On GitHub's Linux runner that version took the first run from 68,000 to 19,000 ms and a warm one from 5,300 to 2,400.
 
 ## Not yet
 
