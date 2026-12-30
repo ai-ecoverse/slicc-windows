@@ -1,5 +1,7 @@
 # slicc-windows
 
+![Sliccy, a felt ice-cream cone, and four animals look out of the open windows of a felt house](https://raw.githubusercontent.com/ai-ecoverse/slicc-windows/main/docs/hero.webp)
+
 `@ai-ecoverse/slicc-windows` runs Windows programs from seven's shell, as if they were native:
 
 ```sh
